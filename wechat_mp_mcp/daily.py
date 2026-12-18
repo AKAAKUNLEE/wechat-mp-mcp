@@ -484,7 +484,7 @@ def run_daily(
                "error": None if ok else (drafts.get("main") or {}).get("error") or "draft_failed"}
         return {"ok": ok, "stage": "draft", "generate": gen, "drafts": drafts,
                 "log": done("draft", ok, rec),
-                "next": "后台预览 / 加 --publish --channel <draft|freepublish|ui> 走非群发发布"}
+                "next": "草稿已建好，到此为止：用 mp_list_drafts 回查后到公众号后台草稿箱预览；老规矩不发表、不群发（仅当用户明确要求时才加 --publish）。"}
 
     drafts = _step(st, "drafts", lambda: make_drafts(gen))
     if not drafts.get("main", {}).get("ok") and not drafts.get("poster", {}).get("ok"):

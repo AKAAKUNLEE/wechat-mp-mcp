@@ -1,6 +1,8 @@
 # wechat-mp-mcp
 
-微信公众号自动化发文工作流（MCP 服务 + CLI）。把「取材 → 写作 → 排版 → 封面 → 草稿箱 → 定时发布」串成一条可复用链路，配套技能 `wechat-mp-publish`。
+微信公众号草稿箱自动化工作流（MCP 服务 + CLI）。把「取材 → 写作 → 排版 → 封面 → 草稿箱 → 回查」串成一条可复用链路，配套技能 `wechat-mp-publish`。
+
+**老规矩（默认约定，从 0.2.0 起固化）**：草稿箱即终点——建草稿并用 `mp_list_drafts` 回查确认后即止，**不发表、不群发、不扫码**；`mp_publish` / `mp_publish_article` / `mp_schedule` 仅在用户明确要求时调用。MCP 侧用 `mp_rules` 查看完整规则，CLI 侧用 `python -m wechat_mp_mcp rules`，源码见 `wechat_mp_mcp/rules.py`。
 
 ## 一键配置引导（推荐，尤其是把压缩包发给 Agent 之后）
 
@@ -42,8 +44,18 @@ Agent 侧对应的工具是 **`mp_setup`**，它返回的 `agents` 字段直接�
 |---|---|---|
 | 1 | 获取 AppSecret（管理员扫码，只显示一次） | `mp_config` |
 | 2 | 连接 + IP 白名单（40164 自动给 current_ip） | `mp_health` |
-| 3 | 生成文章 / 封面 / 排版 → 草稿箱 | `mp_create_draft`（另有 `mp_generate_cover`、`mp_render`、`mp_upload_image`） |
-| 4 | 发布或注册每日定时 | `mp_publish`、`mp_schedule` |
+| 3 | 生成文章 / 封面 / 排版 → 草稿箱（默认终点） | `mp_create_draft`（另有 `mp_generate_cover`、`mp_render`、`mp_upload_image`） |
+| 4 | 草稿箱回查即止；发表/定时仅在明确要求时 | `mp_list_drafts`（`mp_publish`、`mp_schedule` 按需） |
+
+### 老规矩（0.2.0 固化）
+
+1. **草稿箱即终点**：所有微信任务默认新建草稿 + `mp_list_drafts` 回查确认即止，不发表、不群发、不扫码。
+2. **发布类工具仅在用户明确要求时调用**：`mp_publish` / `mp_publish_article` / `mp_schedule`、`daily --publish` 默认都不用；本工具本身不走群发。
+3. **同日改稿先建后删**：先建新稿并回查确认，再 `mp_delete_draft` 删旧稿。
+4. **AI 羊毛日报**：联网核实 → 只收今天仍可领的 → 不确定的进「待核实」→ 新建今日草稿回查后删旧稿 → 只存草稿不发布。
+5. **后台 UI 才能改的字段**：原创标记、广告开关等只能通过公众号后台操作（有头浏览器 + `~/.wechat-mp/.pw-profile`），MCP 无对应 API。
+
+规则变化随版本固化在 `wechat_mp_mcp/rules.py`；工具说明、`next_step`、`mp_setup` 的 `agents` 引导与 `WORKFLOW_DOC` 均与之一致。
 
 ## 安装
 
@@ -72,6 +84,9 @@ python -m wechat_mp_mcp health      # 连通性 + 白名单诊断
 ## CLI 要点
 
 ```bash
+# 查看老规矩（默认纯文本；加 --json / --full 输出结构化 JSON）
+python -m wechat_mp_mcp rules
+
 # 生成封面
 python -m wechat_mp_mcp cover --title "标题" --subtitle "副标题" --palette deep_tech
 
@@ -81,11 +96,11 @@ python -m wechat_mp_mcp render article.md --out out.html
 # 写入草稿箱（自动生成封面、自动上传本地图）
 python -m wechat_mp_mcp draft --title "标题" --md article.md --base-dir .
 
-# 草稿与发布
+# 草稿回查（默认终点）与按需发布
 python -m wechat_mp_mcp drafts --count 5
-python -m wechat_mp_mcp publish-latest
+python -m wechat_mp_mcp publish-latest   # 仅用户明确要求发表时
 
-# 定时（先 dry-run）
+# 定时（先 dry-run；仅用户明确要求时）
 python -m wechat_mp_mcp schedule --time 09:00 --dry-run
 python -m wechat_mp_mcp schedule --time 09:00
 
@@ -93,7 +108,7 @@ python -m wechat_mp_mcp schedule --time 09:00
 python -m wechat_mp_mcp workflow article.md --out-dir ./flows
 ```
 
-## AI 羊毛日报（每日自动出稿 → 非群发发布）
+## AI 羊毛日报（每日自动出稿 → 建草稿，默认到草稿箱为止）
 
 ```bash
 # 出稿：多来源抓线索 → 交叉核对 → 逐条在线核实官方活动页 → 正刊 HTML + 贴图长图
@@ -106,7 +121,7 @@ python -m wechat_mp_mcp daily-gen --date 2026-12-14 --no-live
 # 出稿 + 建两条草稿（默认只到草稿箱）
 python -m wechat_mp_mcp daily
 
-# 出稿 + 建稿 + 发表：auto = 先打官方发布接口，没权限自动退后台 UI
+# 出稿 + 建稿 + 发表（仅明确要求时）：auto = 先打官方发布接口，没权限自动退后台 UI
 python -m wechat_mp_mcp daily --publish --only all --channel auto --retries 3 --backoff 60 --scan-wait 300
 
 # 注册 06:00 出稿 / 07:00 建草稿两个计划任务（默认 --channel draft）
@@ -143,6 +158,7 @@ python -m wechat_mp_mcp daily-log --days 7 --failures
 ```
 wechat_mp_mcp/
   config.py       凭证加载/脱敏/保存
+  rules.py        老规矩（草稿箱即终点）单一来源，MCP/CLI/引导文案同口径
   setup.py        配置引导：六阶段自检 + MCP 配置自动写入
   wechat_api.py   微信接口客户端、token 缓存、错误码映射
   render.py       Markdown → 内联样式 HTML、article 组装与长度校验
@@ -155,9 +171,13 @@ wechat_mp_mcp/
   livecheck.py    在线核实：抓官方活动页 → 有效/失效/待核实判定 → 回写福利库
   publish_log.py  结构化发布日志（jsonl 追加 + 按天汇总）
   daily.py        每日日报流水线（抓取+核实+状态机+去重+一次性发布锁+通道白名单+计划任务注册）
+  member/         会员体系：授权注册 + 每日直链限次（Web 服务/数据库/客服消息）
   cli.py / server.py
-tests/            91 项离线测试（网络全 mock）
+tests/            离线测试（网络全 mock）
+scripts/          build_dist.py（脱敏分发包打包）等
 WORKFLOW.md       AI 羊毛日报每日自动工作流说明
+MEMBER.md         会员体系说明
+脱敏说明.md        分发包脱敏范围说明
 ```
 
 ## 测试
@@ -168,6 +188,7 @@ python -m pytest -q
 
 ## 注意
 
-- `mp_create_draft` 只写草稿箱，不会发布线上内容。
+- `mp_create_draft` 只写草稿箱，不会发布线上内容；**老规矩下建草稿 + `mp_list_drafts` 回查就是终点**，不发表、不群发。
+- `mp_publish` / `mp_publish_article` / `mp_schedule` 仅在用户明确要求时调用；完整规则见 `mp_rules`。
 - 正文本地图片必须先上传换 `mmbiz` 链接，否则公众号内不显示。
 - 无发布/群发权限的账号（48001/45028/89501）只能走 `draft` 或 `ui`，后台手动确认；**本工具不提供群发**。

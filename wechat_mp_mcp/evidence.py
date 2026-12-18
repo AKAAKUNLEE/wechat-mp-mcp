@@ -258,7 +258,7 @@ def verify_rows(rows: list[dict[str, str]], *, today: date, fetcher=None,
     def run(row: dict[str, str]) -> tuple[str, dict[str, Any]]:
         page = fetcher(row.get("入口", ""))
         res = lc.judge(row, page, today)
-        res["在线核实时间"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        res["在线核实时间"] = f"{today.isoformat()} {datetime.now().strftime('%H:%M')}"
         res["抓取方式"] = (page or {}).get("method", "")
         res["入口"] = row.get("入口", "")
         return row.get("序号", ""), res

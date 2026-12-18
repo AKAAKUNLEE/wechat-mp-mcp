@@ -1,11 +1,13 @@
 """MCP stdio 服务：把四步工作流暴露成工具。
 
-工具命名与文章步骤一一对应，便于模型按顺序调用：
+工具命名与文章步骤一一对应（默认老规矩：草稿箱即终点，不发表、不群发）：
+  mp_rules   → 老规矩（开始任务前先读；草稿箱即终点）
   mp_setup   → 配置引导（第一步先跑它，自检环境/注册/凭证/连通性）
   mp_config  → 步骤1
   mp_health  → 步骤2
-  mp_generate_cover / mp_upload_image / mp_render / mp_create_draft → 步骤3
-  mp_list_drafts / mp_publish / mp_schedule → 步骤4
+  mp_generate_cover / mp_upload_image / mp_render / mp_create_draft → 步骤3（默认终点）
+  mp_list_drafts → 回查草稿（默认终点）；mp_delete_draft → 清理旧稿
+  mp_publish / mp_publish_article / mp_schedule → 仅用户明确要求发布/定时时调用
 """
 
 from __future__ import annotations
@@ -23,6 +25,19 @@ mcp = FastMCP("wechat-mp")
 
 def _dumps(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, indent=2)
+
+
+@mcp.tool()
+def mp_rules(full: bool = False) -> str:
+    """返回「老规矩」（默认工作约定）：草稿箱即终点，建草稿并回查验证即止，不发表、不群发、不扫码。
+
+    每次开始微信任务前先读一遍。默认返回可读文本；full=True 返回结构化 JSON（含各条 id）。
+    """
+    from . import rules as rules_mod
+
+    if full:
+        return _dumps(rules_mod.as_dict())
+    return rules_mod.full_text()
 
 
 @mcp.tool()
@@ -120,8 +135,9 @@ def mp_create_draft(
     base_dir: str = "",
     open_comment: bool = False,
 ) -> str:
-    """步骤3 主入口：一次完成 排版 → 本地图上传 → 封面生成/上传 → 创建草稿。
+    """步骤3 主入口（默认终点）：一次完成 排版 → 本地图上传 → 封面生成/上传 → 创建草稿。
 
+    老规矩：建草稿 + mp_list_drafts 回查即止，不发表、不群发（仅用户明确要求时再调 mp_publish）。
     markdown 可为文件路径或文本；html_path 指向本地 HTML 文件时由服务端直接读整篇，
     长正文务必用 html_path（直接传 html 字符串超长时会被传输层截断）。
     base_dir 用于解析相对图片路径。cover_path 留空则按标题自动生成 900x500 封面。返回 media_id。
@@ -146,6 +162,7 @@ def mp_publish(media_id: str, mode: str = "auto", tag_id: int = 0, confirm: bool
                scan_wait: int = 0) -> str:
     """步骤4b：发布草稿（可直接对外发送，不必再去后台点群发）。
 
+    注意：默认老规矩以草稿箱为终点，仅在用户明确要求「发表」时才调用本工具。
     mode:
       auto        —— 自动：优先发布接口 freepublish（不占群发次数），不可用则退后台 UI 发表
       freepublish —— 仅走发布接口
@@ -180,7 +197,8 @@ def mp_publish_article(
 ) -> str:
     """一步到位：生成文章 → 建草稿 → 直接发布给粉丝（非群发通道）。
 
-    安全门槛：confirm=False（默认）时只建草稿并回答将执行的动作，不会发给任何人；
+    注意：默认老规矩以草稿箱为终点，仅在用户明确要求「发表」时才调用本工具；
+    只要草稿请用 mp_create_draft。安全门槛：confirm=False（默认）时只建草稿并回答将执行的动作，不会发给任何人；
     确认无误后用 confirm=True 才会真正对外发送。
     require_mass 已废弃：本工具不走群发，传 True 会直接返回 channel_not_allowed。
     """
@@ -227,6 +245,7 @@ def mp_schedule(time: str = "09:00", action: str = "publish", task_name: str = "
                 pipeline: str = "", dry_run: bool = True) -> str:
     """步骤4c：注册每日定时任务（Windows 计划任务）。
 
+    注意：涉及自动发布/定时跑，仅在用户明确要求时调用（默认流程到草稿箱为止）。
     action=publish 发布草稿箱最新一篇；action=run 执行 pipeline JSON（含语料/标题）。
     默认 dry_run=True 只回显将执行的命令，确认后再传 dry_run=False 真正注册。
     """
@@ -236,7 +255,7 @@ def mp_schedule(time: str = "09:00", action: str = "publish", task_name: str = "
 
 @mcp.tool()
 def mp_workflow_reference() -> str:
-    """返回四步工作流的标准操作手册（提示词模板、分支判定、排错要点）。"""
+    """返回四步工作流的标准操作手册（开头含老规矩：草稿箱即终点，提示词模板、分支判定、排错要点）。"""
     return WORKFLOW_DOC
 
 
@@ -286,6 +305,12 @@ def mp_member_simulate(text: str, openid: str = "demo-openid") -> str:
 WORKFLOW_DOC = """
 微信自动化发文工作流（四步）
 
+老规矩（默认约定，先读）
+  - 草稿箱即终点：建草稿 + mp_list_drafts 回查验证即止，不发表、不群发、不扫码
+  - mp_publish / mp_publish_article / mp_schedule 仅在用户明确要求时调用
+  - 同日改稿先建新稿并回查，再删旧稿；原创标记/广告开关只能后台 UI 操作
+  - 完整版：mp_rules（或 python -m wechat_mp_mcp rules）
+
 第0步 配置引导（环境没就绪时先跑这个）
   - mp_setup：返回 progress / current_stage / steps[] / next / agents
   - 缺 MCP 注册：mp_setup(write_mcp=True) 写入后重启 IDE
@@ -310,9 +335,10 @@ WORKFLOW_DOC = """
   - 正文本地配图必须先 mp_upload_image 拿到 mmbiz 链接
   - 不满意：直接改 Markdown 后重新 mp_create_draft
 
-步骤4 定时发布
-  - 分支C：账号有发布/群发权限 → mp_publish / mp_schedule(action=publish)
-  - 分支D：无权限（48001/45028/89501）→ 只能建草稿，后台手动群发
+步骤4 草稿箱收尾（默认不发布）
+  - 默认到此为止：mp_list_drafts 回查确认草稿在，即完成；不发表、不群发、不扫码
+  - 分支C：仅当用户明确要求发布/定时 → mp_publish / mp_schedule(action=publish)
+  - 分支D：无权限（48001/45028/89501）也不影响默认流程；要发布时只能后台手动处理
 """
 
 

@@ -330,7 +330,7 @@ def verify_cards(cards: list[dict[str, str]], *, today: date | None = None,
         except Exception as exc:  # 单条解析炸了不能拖垮当天整篇
             res = {"在线状态": "待核实", "页面标题": "", "证据": "",
                    "原因": f"核实过程异常：{type(exc).__name__}"}
-        res["在线核实时间"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        res["在线核实时间"] = f"{today.isoformat()} {datetime.now().strftime('%H:%M')}"
         res["抓取方式"] = page.get("method", "")
         res["入口"] = card.get("入口", "")
         return card.get("序号", ""), res

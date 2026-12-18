@@ -266,7 +266,7 @@ def create_draft(
         "images_uploaded": uploaded,
         "images_failed": failed,
         "unresolved_images": rendered.get("unresolved_images", []),
-        "next_step": "到公众号后台草稿箱预览；满意则执行 mp_publish（或后台手动群发），不满意则调整 Markdown 后重新 mp_create_draft。",
+        "next_step": "默认到此为止：用 mp_list_drafts 回查草稿已在草稿箱，到公众号后台草稿箱预览即可；本流程不发表、不群发（仅当用户明确要求时才调用 mp_publish）；不满意则调整 Markdown 后重新 mp_create_draft，回查后再删旧稿。",
     }
 
 
@@ -281,7 +281,7 @@ def _auto_digest(html: str, limit: int = 100) -> str:
 # ---------------------------------------------------------------- 步骤 4
 def publish(media_id: str, *, mode: str = "auto", tag_id: int | None = None,
             confirm: bool = False, notify: bool = True, scan_wait: int = 0) -> dict[str, Any]:
-    """发布草稿。**不走群发**：mass 通道在入口直接拒绝（本工具只用非群发通道）。
+    """发布草稿。**仅在用户明确要求时才调用**（默认终点是草稿箱，不发表）。**不走群发**：mass 通道在入口直接拒绝（本工具只用非群发通道）。
 
     mode:
       auto        —— 自动选择：优先 freepublish（不占群发次数），不可用则退到 ui（后台 UI 发表）
@@ -372,6 +372,8 @@ def schedule(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """通过 Windows 计划任务注册每日自动执行。
+
+    仅在用户明确要求定时发布时才调用；默认老规矩是草稿箱即终点（schedule-daily 默认 channel=draft）。
 
     action:
       - publish : 发布草稿箱中最新一篇草稿
@@ -496,6 +498,7 @@ def publish_article(
 ) -> dict[str, Any]:
     """一步到位：写草稿 → 直接发布（不再需要人工去后台点群发）。
 
+    仅在用户明确要求发表时才调用；默认老规矩是草稿箱即终点（用 mp_create_draft + mp_list_drafts）。
     安全设计：真正对外发送前必须 confirm=True，否则只建草稿并返回将要执行的动作，
     避免误把测试内容推送给全部粉丝。require_mass 已废弃：本工具不走群发，传 True 会被忽略。
     """

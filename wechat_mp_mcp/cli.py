@@ -4,23 +4,24 @@ python -m wechat_mp_mcp <command> [options]
 
 命令：
   setup            配置引导：逐步自检环境/依赖/MCP 注册/凭证/连通性
+  rules            查看老规矩（草稿箱即终点，默认不发表不群发）
   config           配置 AppID / AppSecret
   status           查看凭证状态（脱敏）
   health           连通性 + IP 白名单 + 权限探测
   cover            生成 900x500 封面
   render           Markdown → 公众号 HTML（离线）
-  draft            生成文章并写入草稿箱
-  drafts           列出草稿
-  publish          发布指定草稿
-  publish-latest   发布草稿箱最新一篇
+  draft            生成文章并写入草稿箱（默认终点）
+  drafts           列出草稿（回查验证）
+  publish          发布指定草稿（仅用户明确要求时）
+  publish-latest   发布草稿箱最新一篇（仅用户明确要求时）
   delete           删除草稿
-  schedule         注册每日定时任务
+  schedule         注册每日定时任务（仅用户明确要求时）
   workflow         把文章整理成结构化工作流（纯文本 + Markdown）
   run              按 JSON 流水线文件执行一次（供定时任务调用）
-  daily            AI 羊毛日报：抓取 → 核对 → 出稿 → 建草稿 →（可选）非群发发布
+  daily            AI 羊毛日报：抓取 → 核对 → 出稿 → 建草稿（默认到草稿箱为止）
   daily-gen        只出稿（多来源抓取 + 交叉核对 + 长图），不建草稿
   daily-log        查看发布日志汇总（按天统计成功/失败/通道）
-  schedule-daily   注册 06:00 出稿 + 07:00 建草稿/发布两个计划任务
+  schedule-daily   注册 06:00 出稿 + 07:00 建草稿计划任务（默认草稿箱）
   unschedule-daily 删除上述计划任务
   serve            启动 MCP stdio 服务
 """
@@ -32,7 +33,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import service, wechat_api, workflow as wf
+from . import rules as rules_mod, service, wechat_api, workflow as wf
 
 
 def _print(obj) -> None:
@@ -40,10 +41,15 @@ def _print(obj) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="wechat_mp_mcp", description="微信公众号自动发布工具（MCP + CLI）")
+    p = argparse.ArgumentParser(prog="wechat_mp_mcp", description="微信公众号草稿箱工具（MCP + CLI，默认到草稿箱为止）")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     st = sub.add_parser("setup", help="配置引导：逐步自检环境/依赖/MCP 注册/凭证/连通性")
+
+    rl = sub.add_parser("rules", help="查看老规矩（草稿箱即终点，默认不发表不群发）")
+    rl.add_argument("--full", action="store_true", help="输出完整 JSON 结构而不是纯文本")
+    rl.add_argument("--json", action="store_true", help="同 --full")
+
     st.add_argument("--write-mcp", action="store_true", help="把 wechat-mp 段写进 MCP 配置文件")
     st.add_argument("--mcp-path", default="", help="指定写入的 MCP 配置文件路径")
     st.add_argument("--no-verify", action="store_true", help="跳过联网连通性检测")
@@ -178,7 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
     logp.add_argument("--json", action="store_true", help="输出完整明细而不是摘要")
     logp.add_argument("--failures", action="store_true", help="只列失败记录")
 
-    sch2 = sub.add_parser("schedule-daily", help="注册 06:00 出稿 + 07:00 发布两个计划任务")
+    sch2 = sub.add_parser("schedule-daily", help="注册 06:00 出稿 + 07:00 建草稿计划任务（默认草稿箱，不发布）")
     sch2.add_argument("--gen-time", default="06:00")
     sch2.add_argument("--pub-time", default="07:00")
     sch2.add_argument("--prefix", default="WeChatMP-Daily")
@@ -234,6 +240,12 @@ def main(argv: list[str] | None = None) -> int:
                             verify=not args.no_verify)
         _print(res)
         return 0 if res.get("ok") else 6
+    elif args.cmd == "rules":
+        if args.full or args.json:
+            _print(rules_mod.as_dict())
+        else:
+            print(rules_mod.full_text())
+        return 0
     elif args.cmd == "config":
         _print(service.save_config(args.app_id, args.app_secret, author=args.author, source_url=args.source_url))
     elif args.cmd == "login":

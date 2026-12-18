@@ -305,8 +305,8 @@ def run(*, write_mcp: bool = False, mcp_path: str = "", verify: bool = True) -> 
         "current_stage": blocking["stage"] if blocking else "ready",
         "steps": results,
         "next": blocking["next"] if blocking else (
-            "全部就绪。可以开始：把文章语料交给 Agent，调用 mp_create_draft 建草稿"
-            "（本工作流默认只入草稿箱，不自动发表）。"
+            "全部就绪。可以开始：先看老规矩（mp_rules），把文章语料交给 Agent，"
+            "调用 mp_create_draft 建草稿并用 mp_list_drafts 回查；本工作流默认到草稿箱为止，不发表、不群发。"
         ),
         "config_dir": str(DEFAULT_CONFIG_DIR),
         "project_root": str(PROJECT_ROOT),
@@ -321,7 +321,8 @@ def _agent_hints(blocking: dict[str, Any] | None) -> str:
     """给 Agent 看的「接下来怎么说/怎么调」提示词。"""
     if blocking is None:
         return (
-            "用户已完成配置。收到语料后执行：mp_create_draft(title=..., markdown=...) 建草稿；"
+            "用户已完成配置。先看老规矩 mp_rules（草稿箱即终点，不发表不群发）。收到语料后执行："
+            "mp_create_draft(title=..., markdown=...) 建草稿，再用 mp_list_drafts 回查即止；"
             "需要封面先 mp_generate_cover；正文配图先 mp_upload_image 换 mmbiz 链接。"
         )
     stage = blocking["stage"]
@@ -333,4 +334,5 @@ def _agent_hints(blocking: dict[str, Any] | None) -> str:
         "credentials": "请用户按 next 的路径取 AppID/AppSecret，拿到后调用 mp_config 保存。",
         "connectivity": "把 current_ip 告诉用户去后台加白名单，保存后重跑 mp_setup。",
     }
-    return table.get(stage, "按 blocking.next 处理。")
+    hint = table.get(stage, "按 blocking.next 处理。")
+    return hint + " 完成后先看老规矩 mp_rules（草稿箱即终点，不发表不群发）。"
