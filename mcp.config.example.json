@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "wechat-mp": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-m", "wechat_mp_mcp", "serve"],
+      "env": {
+        "PYTHONPATH": "C:\\path\\to\\wechat-mp-mcp",
+        "PYTHONIOENCODING": "utf-8",
+        "WECHAT_MP_DIR": "C:\\Users\\<你的用户名>\\.wechat-mp"
+      },
+      "description": "微信公众号工作流：配置引导/凭证检查/连通性+IP白名单诊断/900x500封面/Markdown排版/草稿箱/定时任务。凭证放在 ~/.wechat-mp/config.json（或 WECHAT_APP_ID / WECHAT_APP_SECRET 环境变量）"
+    }
+  }
+}
